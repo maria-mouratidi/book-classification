@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""
+Run numerical classification on book covers dataset.
+"""
+
+import os
+import sys
+import pandas as pd
+
+# Add src to Python path
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(project_root, 'src'))
+
+from data_processing import DataLoader
+from numerical_models import train_all_numerical_models
+from ensemble_models import create_numerical_ensemble_models
+import warnings
+
+warnings.filterwarnings('ignore')
+
+def main():
+    """Main function for numerical classification."""
+    print("Numerical Classification")
+    print("=" * 30)
+    
+    try:
+        # Load data
+        print("Loading numerical data...")
+        loader = DataLoader()
+        X_train, X_test, y_train, y_test = loader.load_numerical_data()
+        
+        # Train individual models
+        print("\nTraining individual classifiers...")
+        individual_results = train_all_numerical_models(X_train, X_test, y_train, y_test)
+        
+        # Train ensemble models
+        print("\nTraining ensemble classifiers...")
+        ensemble_results = create_numerical_ensemble_models(X_train, X_test, y_train, y_test)
+        
+        # Combine results
+        all_results = {**individual_results, **ensemble_results}
+        
+        # Create summary
+        print("\nResults Summary:")
+        print("-" * 40)
+        
+        summary_data = []
+        for model_name, results in all_results.items():
+            classifier = results['classifier']
+            evaluation = results['evaluation']
+            
+            accuracy = evaluation.get('accuracy', evaluation.get('test_accuracy', 0))
+            f1_score = evaluation.get('f1_score', 0)
+            
+            summary_data.append({
+                'Model': model_name.replace('_', ' ').title(),
+                'Test Accuracy': f"{accuracy:.3f}",
+                'Weighted F1': f"{f1_score:.3f}"
+            })
+        
+        summary_df = pd.DataFrame(summary_data)
+        summary_df = summary_df.sort_values('Test Accuracy', ascending=False)
+        print(summary_df.to_string(index=False))
+        
+        # Save results
+        os.makedirs('results', exist_ok=True)
+        summary_df.to_csv('results/numerical_classification_results.csv', index=False)
+        print(f"\nResults saved to: results/numerical_classification_results.csv")
+        
+        # Find best model
+        best_model_idx = summary_df['Test Accuracy'].astype(float).idxmax()
+        best_model = summary_df.iloc[best_model_idx]
+        print(f"\nBest Model: {best_model['Model']}")
+        print(f"   Accuracy: {best_model['Test Accuracy']}")
+        print(f"   F1-Score: {best_model['Weighted F1']}")
+        
+    except FileNotFoundError as e:
+        print(f"Error: {e}")
+        print("Please run 'python scripts/download_data.py' first to download the dataset.")
+        return 1
+    except Exception as e:
+        print(f"Unexpected error: {e}")
+        return 1
+    
+    print("\nNumerical classification completed successfully!")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
